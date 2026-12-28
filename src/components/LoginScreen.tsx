@@ -1,9 +1,25 @@
-import React from 'react';
-import { ShieldCheck, FileSpreadsheet, FileText, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShieldCheck, FileSpreadsheet, FileText, ArrowRight, Copy, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 export function LoginScreen() {
-  const { loginWithGoogle, signingIn, authError } = useAuth();
+  const { loginWithGoogle, signingIn, authError, authErrorCode } = useAuth();
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const currentDomain = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isUnauthorizedDomain = authErrorCode === 'auth/unauthorized-domain';
+
+  const handleCopyDomain = async () => {
+    if (!currentDomain) return;
+    try {
+      await navigator.clipboard.writeText(currentDomain);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      setCopiedDomain(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F6FA] grid grid-cols-1 lg:grid-cols-12 items-stretch">
@@ -92,9 +108,49 @@ export function LoginScreen() {
           {authError && (
             <div
               role="alert"
-              className="mt-6 p-3.5 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 leading-relaxed"
+              className="mt-6 p-4 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800 leading-relaxed space-y-3"
             >
-              {authError}
+              <p className="font-medium">{authError}</p>
+              {isUnauthorizedDomain && currentDomain && (
+                <div className="pt-2 border-t border-red-200/80 space-y-2 text-slate-700">
+                  <p>
+                    Tambahkan domain berikut ke{' '}
+                    <span className="font-semibold text-slate-900">
+                      Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains
+                    </span>{' '}
+                    pada proyek{' '}
+                    <span className="font-mono text-[11px] font-medium text-slate-900">
+                      {firebaseConfig.projectId}
+                    </span>
+                    :
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 px-2.5 py-1.5 bg-white border border-red-200 rounded text-[11px] font-mono text-slate-900 truncate">
+                      {currentDomain}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={handleCopyDomain}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      {copiedDomain ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          Tersalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Salin
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    Setelah domain ditambahkan, klik kembali tombol &ldquo;Masuk dengan Akun Google&rdquo;.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

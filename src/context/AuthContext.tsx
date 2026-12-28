@@ -13,6 +13,7 @@ interface AuthContextValue {
   activeSchool: SchoolProfile | null;
   authReady: boolean;
   authError: string | null;
+  authErrorCode: string | null;
   signingIn: boolean;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [activeSchool, setActiveSchool] = useState<SchoolProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   const loadUserWorkspace = async (user: User) => {
@@ -69,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     testConnection();
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthError(null);
+      setAuthErrorCode(null);
       setFirebaseUser(user);
       if (!user) {
         setProfile(null);
@@ -91,12 +94,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithGoogle = async () => {
     setSigningIn(true);
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
       const msg = err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
-      if (msg.includes('popup-closed-by-user')) {
-        setAuthError('Jendela login ditutup sebelum selesai.');
+      setAuthErrorCode(code || null);
+
+      if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+        setAuthErrorCode('auth/unauthorized-domain');
+        setAuthError(
+          `Domain "${window.location.hostname}" belum terdaftar di Authorized Domains Firebase Authentication.`,
+        );
+      } else if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
+        setAuthError('Jendela login ditutup sebelum proses selesai. Silakan coba kembali.');
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setAuthError('Browser memblokir jendela popup login. Izinkan popup untuk situs ini lalu coba lagi.');
+      } else if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
+        setAuthError('Metode login Google belum diaktifkan pada proyek Firebase Anda.');
+      } else if (code === 'auth/network-request-failed' || msg.includes('network-request-failed')) {
+        setAuthError('Koneksi jaringan terganggu saat menghubungi layanan login Google.');
       } else {
         setAuthError(msg);
       }
@@ -147,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         activeSchool,
         authReady,
         authError,
+        authErrorCode,
         signingIn,
         loginWithGoogle,
         logout,

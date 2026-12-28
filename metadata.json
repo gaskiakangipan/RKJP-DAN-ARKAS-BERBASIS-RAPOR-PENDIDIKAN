@@ -1,0 +1,6 @@
+{
+  "name": "ASKIA: Generator RKJP & ARKAS",
+  "description": "Aplikasi penyusunan RKJP dan ARKAS sekolah berbasis data Rapor Pendidikan dengan analisis AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

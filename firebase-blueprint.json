@@ -1,0 +1,285 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna ASKIA yang terautentikasi beserta peran dan sekolah aktif.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_sekolah", "kepala_sekolah", "operator_sekolah"] },
+        "schoolId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "Identitas dan profil sekolah untuk isolasi data multi-sekolah.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "namaSekolah": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "npsn": { "type": "string", "minLength": 8, "maxLength": 8, "pattern": "^[0-9]{8}$" },
+        "jenjang": { "type": "string", "enum": ["PAUD", "SD", "MI", "SMP", "MTs", "SMA", "MA", "SMK", "SLB"] },
+        "statusSekolah": { "type": "string", "enum": ["Negeri", "Swasta"] },
+        "alamat": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "desaKelurahan": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "kecamatan": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "kabupatenKota": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "provinsi": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "namaKepalaSekolah": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "tahunPelajaran": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "tahunAnggaran": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "namaSekolah", "npsn", "jenjang", "statusSekolah",
+        "alamat", "desaKelurahan", "kecamatan", "kabupatenKota", "provinsi",
+        "namaKepalaSekolah", "tahunPelajaran", "tahunAnggaran", "createdAt", "updatedAt"
+      ]
+    },
+    "SchoolMember": {
+      "title": "SchoolMember",
+      "description": "Daftar pengguna dan hak akses dalam satu sekolah.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin_sekolah", "kepala_sekolah", "operator_sekolah"] },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "RaporUpload": {
+      "title": "RaporUpload",
+      "description": "Metadata unggahan file Excel Rapor Pendidikan sekolah.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "fileSize": { "type": "number" },
+        "totalIndicators": { "type": "number" },
+        "warningCount": { "type": "number" },
+        "tahunData": { "type": "string", "maxLength": 20 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "storagePath": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["verified", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "fileName", "fileSize", "totalIndicators", "warningCount", "tahunData", "uploadedBy", "status", "createdAt", "updatedAt"]
+    },
+    "Indicator": {
+      "title": "Indicator",
+      "description": "Baris indikator dan subindikator asli dari Rapor Pendidikan tanpa mengubah nilai sumber.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sheetName": { "type": "string", "maxLength": 120 },
+        "kodeIndikator": { "type": "string", "maxLength": 60 },
+        "namaIndikator": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "namaSubindikator": { "type": "string", "maxLength": 400 },
+        "nilaiCapaian": { "type": "number" },
+        "nilaiCapaianRaw": { "type": "string", "maxLength": 100 },
+        "targetCapaian": { "type": "number" },
+        "predikat": { "type": "string", "maxLength": 120 },
+        "labelWarna": { "type": "string", "maxLength": 60 },
+        "tahunData": { "type": "string", "maxLength": 20 },
+        "orderIndex": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "uploadId", "sheetName", "namaIndikator", "nilaiCapaianRaw", "tahunData", "orderIndex", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AnalysisReport": {
+      "title": "AnalysisReport",
+      "description": "Hasil analisis AI Rapor Pendidikan yang memisahkan fakta, interpretasi, dan rekomendasi.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "ringkasanEksekutif": { "type": "string", "maxLength": 6000 },
+        "modelUsed": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "title", "ringkasanEksekutif", "modelUsed", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RkjpDocument": {
+      "title": "RkjpDocument",
+      "description": "Dokumen Rencana Kerja Jangka Panjang (RKJP) sekolah yang dapat dikonfigurasi dan diedit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "judul": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "periodeMulai": { "type": "string", "maxLength": 10 },
+        "periodeSelesai": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["draft", "final"] },
+        "visi": { "type": "string", "maxLength": 3000 },
+        "misi": { "type": "string", "maxLength": 5000 },
+        "analisisKondisi": { "type": "string", "maxLength": 8000 },
+        "analisisRapor": { "type": "string", "maxLength": 8000 },
+        "permasalahan": { "type": "string", "maxLength": 8000 },
+        "akarMasalah": { "type": "string", "maxLength": 8000 },
+        "tujuanStrategis": { "type": "string", "maxLength": 6000 },
+        "sasaranPengembangan": { "type": "string", "maxLength": 6000 },
+        "programPrioritas": { "type": "string", "maxLength": 10000 },
+        "indikatorKeberhasilan": { "type": "string", "maxLength": 8000 },
+        "targetCapaian": { "type": "string", "maxLength": 8000 },
+        "tahapanPelaksanaan": { "type": "string", "maxLength": 8000 },
+        "monitoringEvaluasi": { "type": "string", "maxLength": 8000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "judul", "periodeMulai", "periodeSelesai", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ArkasDocument": {
+      "title": "ArkasDocument",
+      "description": "Header dokumen rencana kegiatan dan anggaran sekolah (ARKAS).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "judul": { "type": "string", "minLength": 2, "maxLength": 250 },
+        "tahunAnggaran": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["draft", "final"] },
+        "totalAnggaran": { "type": "number" },
+        "jumlahItem": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "judul", "tahunAnggaran", "status", "totalAnggaran", "jumlahItem", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ArkasItem": {
+      "title": "ArkasItem",
+      "description": "Rincian kegiatan dan belanja anggaran ARKAS dengan perhitungan volume dikali harga satuan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "arkasId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "program": { "type": "string", "minLength": 1, "maxLength": 250 },
+        "kegiatan": { "type": "string", "minLength": 1, "maxLength": 250 },
+        "subkegiatan": { "type": "string", "maxLength": 250 },
+        "kodeRekening": { "type": "string", "maxLength": 80 },
+        "uraianBelanja": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "volume": { "type": "number" },
+        "satuan": { "type": "string", "maxLength": 60 },
+        "hargaSatuan": { "type": "number" },
+        "jumlahAnggaran": { "type": "number" },
+        "sumberDana": { "type": "string", "maxLength": 100 },
+        "waktuPelaksanaan": { "type": "string", "maxLength": 100 },
+        "referensiStatus": { "type": "string", "enum": ["terverifikasi_referensi", "manual_belum_referensi"] },
+        "catatan": { "type": "string", "maxLength": 500 },
+        "orderIndex": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "arkasId", "program", "kegiatan", "uraianBelanja", "volume", "satuan", "hargaSatuan", "jumlahAnggaran", "sumberDana", "waktuPelaksanaan", "referensiStatus", "orderIndex", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RekeningRef": {
+      "title": "RekeningRef",
+      "description": "Referensi resmi kode rekening dan standar harga satuan (SSH) yang diimpor pengguna.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kodeRekening": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uraian": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "satuan": { "type": "string", "maxLength": 60 },
+        "hargaStandar": { "type": "number" },
+        "sumberDokumen": { "type": "string", "maxLength": 200 },
+        "tahunBerlaku": { "type": "string", "maxLength": 10 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "kodeRekening", "uraian", "satuan", "hargaStandar", "sumberDokumen", "tahunBerlaku", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Catatan riwayat perubahan dan aktivitas pengguna per sekolah.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 80 },
+        "targetName": { "type": "string", "maxLength": 250 },
+        "detail": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "schoolId", "actorUid", "actorName", "action", "module", "targetName", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna ASKIA yang diisolasi per pemilik akun atau Super Admin."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "Profil identitas sekolah dan Master Gate kepemilikan data."
+    },
+    "/schools/{schoolId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/SchoolMember" },
+      "description": "Daftar anggota dan peran pengguna dalam satu sekolah."
+    },
+    "/schools/{schoolId}/raporUploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/RaporUpload" },
+      "description": "Riwayat unggahan file Excel Rapor Pendidikan sekolah."
+    },
+    "/schools/{schoolId}/indicators/{indicatorId}": {
+      "schema": { "$ref": "#/entities/Indicator" },
+      "description": "Data indikator dan subindikator asli Rapor Pendidikan."
+    },
+    "/schools/{schoolId}/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AnalysisReport" },
+      "description": "Laporan analisis AI Rapor Pendidikan."
+    },
+    "/schools/{schoolId}/rkjp/{rkjpId}": {
+      "schema": { "$ref": "#/entities/RkjpDocument" },
+      "description": "Dokumen RKJP sekolah."
+    },
+    "/schools/{schoolId}/arkas/{arkasId}": {
+      "schema": { "$ref": "#/entities/ArkasDocument" },
+      "description": "Header dokumen ARKAS sekolah."
+    },
+    "/schools/{schoolId}/arkas/{arkasId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ArkasItem" },
+      "description": "Rincian item belanja ARKAS."
+    },
+    "/schools/{schoolId}/rekeningRefs/{refId}": {
+      "schema": { "$ref": "#/entities/RekeningRef" },
+      "description": "Referensi resmi kode rekening dan SSH sekolah."
+    },
+    "/schools/{schoolId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Log riwayat aktivitas pengguna sekolah."
+    }
+  }
+}

@@ -268,7 +268,7 @@ function initNdjsonStream(res: Response) {
 
   const heartbeat = setInterval(() => {
     write({ type: 'ping' });
-  }, 4000);
+  }, 3000);
 
   return {
     write,
@@ -317,22 +317,19 @@ app.post('/api/ai/analyze', requireFirebaseAuth, async (req, res) => {
 
   const { school, indicators } = parsed.data;
   const summaryStats = summarizeIndicators(indicators);
-  const selectedRows = selectPriorityIndicators(indicators, 40);
+  const selectedRows = selectPriorityIndicators(indicators, 30);
   const compactTable = formatCompactRows(selectedRows);
 
   const systemInstruction = `Anda analis perencanaan mutu pendidikan Indonesia untuk sistem ASKIA.
-Hasilkan JSON sesuai skema dalam Bahasa Indonesia formal dan RINGKAS (1-2 kalimat per poin agar cepat dan mudah dibaca).
+Hasilkan JSON sesuai skema dalam Bahasa Indonesia formal dan RINGKAS (1 kalimat padat per poin agar cepat dan mudah dibaca).
 
 ATURAN WAJIB:
 1. DILARANG mengarang angka, nilai capaian, kode indikator, kode rekening, atau fakta yang tidak ada pada input.
-2. Pisahkan secara tegas:
-   - FAKTA: kutipan persis dari data input (id, kode, nama, nilaiAsli, target, predikat).
-   - INTERPRETASI: penjelasan logis arti kesenjangan atau pola data.
-   - REKOMENDASI: program peningkatan mutu realistis untuk sekolah.
+2. Pisahkan secara tegas FAKTA (kutipan persis data input), INTERPRETASI (arti kesenjangan/pola), dan REKOMENDASI (program realistis).
 3. Setiap item pada indikatorPrioritas, akarMasalah, dan rekomendasiProgram WAJIB memakai indikatorRefId dan kodeIndikator asli dari tabel input.
 4. Jika akar masalah belum terbukti langsung oleh angka, isi tingkatKeyakinan "Perlu Verifikasi Sekolah".
 5. Jika target bernilai "-", tulis jujur "Target tidak tercantum pada file sumber".
-6. Batasi jumlah item agar padat & akurat: faktaUtama maksimal 5 poin, interpretasiUmum maksimal 4 poin, indikatorPrioritas 5-6 item, akarMasalah 4-5 item, rekomendasiProgram 4-5 item.`;
+6. Batasi jumlah item: faktaUtama 4 poin, interpretasiUmum 3 poin, indikatorPrioritas 5 item, akarMasalah 4 item, rekomendasiProgram 4 item.`;
 
   const prompt = `Identitas Sekolah:
 - Nama: ${school.namaSekolah} | NPSN: ${school.npsn || '-'} | Jenjang: ${school.jenjang || '-'} (${school.statusSekolah || '-'})
@@ -454,17 +451,31 @@ ${compactTable}`;
 
   if (wantsNdjsonStream(req)) {
     const streamOut = initNdjsonStream(res);
+    let stageTimer1: ReturnType<typeof setTimeout> | null = null;
+    let stageTimer2: ReturnType<typeof setTimeout> | null = null;
     try {
       streamOut.write({
         type: 'status',
         message: `Menyiapkan ringkasan ${summaryStats.totalIndikator} indikator...`,
       });
 
-      const modelStream = await ai.interactions.create({
+      stageTimer1 = setTimeout(() => {
+        streamOut.write({
+          type: 'status',
+          message: `Menganalisis ${selectedRows.length} indikator prioritas dengan AI...`,
+        });
+      }, 2500);
+      stageTimer2 = setTimeout(() => {
+        streamOut.write({
+          type: 'status',
+          message: 'Menyusun fakta, akar masalah & rekomendasi program...',
+        });
+      }, 10000);
+
+      const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         system_instruction: systemInstruction,
         input: prompt,
-        stream: true,
         store: false,
         generation_config: { thinking_level: 'minimal' },
         response_format: {
@@ -474,21 +485,9 @@ ${compactTable}`;
         },
       });
 
-      let jsonText = '';
-      let announcedDrafting = false;
-      for await (const event of modelStream) {
-        if (streamOut.isClosed()) break;
-        if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-          if (!announcedDrafting) {
-            announcedDrafting = true;
-            streamOut.write({ type: 'status', message: 'Menyusun fakta, akar masalah & rekomendasi...' });
-          }
-          jsonText += event.delta.text;
-        }
-      }
-
       if (streamOut.isClosed()) return;
-      if (!jsonText.trim()) {
+      const jsonText = interaction.output_text?.trim();
+      if (!jsonText) {
         streamOut.write({ type: 'error', error: 'Respons AI kosong. Silakan coba kembali.' });
         return;
       }
@@ -514,10 +513,12 @@ ${compactTable}`;
         },
       });
     } catch (err: unknown) {
-      console.error('[ASKIA /api/ai/analyze] Gagal streaming:', err);
+      console.error('[ASKIA /api/ai/analyze] Gagal:', err);
       const { message } = mapGeminiError(err, 'Terjadi kesalahan saat memproses analisis AI.');
       streamOut.write({ type: 'error', error: message });
     } finally {
+      if (stageTimer1) clearTimeout(stageTimer1);
+      if (stageTimer2) clearTimeout(stageTimer2);
       streamOut.finish();
     }
     return;
@@ -618,10 +619,9 @@ Rekomendasi Program: ${rekomendasi.join('; ')}`;
     const streamOut = initNdjsonStream(res);
     try {
       streamOut.write({ type: 'status', message: 'Menyusun draf RKJP berbasis hasil analisis...' });
-      const modelStream = await ai.interactions.create({
+      const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         store: false,
-        stream: true,
         generation_config: { thinking_level: 'minimal' },
         system_instruction: rkjpSystem,
         input: rkjpPrompt,
@@ -632,16 +632,9 @@ Rekomendasi Program: ${rekomendasi.join('; ')}`;
         },
       });
 
-      let jsonText = '';
-      for await (const event of modelStream) {
-        if (streamOut.isClosed()) break;
-        if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
-          jsonText += event.delta.text;
-        }
-      }
-
       if (streamOut.isClosed()) return;
-      if (!jsonText.trim()) {
+      const jsonText = interaction.output_text?.trim();
+      if (!jsonText) {
         streamOut.write({ type: 'error', error: 'Respons draf RKJP kosong.' });
         return;
       }
@@ -656,7 +649,7 @@ Rekomendasi Program: ${rekomendasi.join('; ')}`;
       }
       streamOut.write({ type: 'result', data: { draft, modelUsed: 'gemini-helium' } });
     } catch (err: unknown) {
-      console.error('[ASKIA /api/ai/rkjp-draft] Gagal streaming:', err);
+      console.error('[ASKIA /api/ai/rkjp-draft] Gagal:', err);
       const { message } = mapGeminiError(err, 'Gagal membuat draf RKJP.');
       streamOut.write({ type: 'error', error: message });
     } finally {

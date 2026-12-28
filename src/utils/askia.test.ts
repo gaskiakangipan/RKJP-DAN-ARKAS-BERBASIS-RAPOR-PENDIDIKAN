@@ -141,4 +141,22 @@ test('safeReadJson parses valid JSON and converts proxy HTML/text errors cleanly
     assert.ok(!err.message.includes('Unexpected token'));
     return true;
   });
+
+  const nestedErrResp = new Response(JSON.stringify({ error: { code: 404, message: 'Route missing' } }), {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeReadJson(nestedErrResp, '/api/ai/analyze'), /Route missing/);
+
+  const msgErrResp = new Response(JSON.stringify({ message: 'Not Found' }), {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeReadJson(msgErrResp, '/api/ai/analyze'), /Not Found/);
+
+  const emptyObj404 = new Response(JSON.stringify({}), {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeReadJson(emptyObj404, '/api/ai/analyze'), /\/api\/ai\/analyze/);
 });

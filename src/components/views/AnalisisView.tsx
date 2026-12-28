@@ -169,11 +169,11 @@ export function AnalisisView({
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-200">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold text-[#0F172A]">{meta.title}</h1>
           <p className="text-sm text-slate-600 mt-1">{meta.subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {analyses.length > 1 && (
             <select
               aria-label="Pilih riwayat analisis"
@@ -194,11 +194,18 @@ export function AnalisisView({
             onClick={handleRunAnalysis}
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60 whitespace-nowrap transition-colors"
           >
-            <BrainCircuit className="w-4 h-4" />
-            {running ? progressText || 'Menganalisis Data...' : 'Jalankan Analisis AI Baru'}
+            <BrainCircuit className="w-4 h-4 shrink-0" />
+            {running ? 'Menganalisis...' : 'Jalankan Analisis AI Baru'}
           </button>
         </div>
       </div>
+
+      {running && progressText && (
+        <div role="status" className="p-3.5 rounded-lg border border-blue-200 bg-blue-50 text-xs text-[#0F2342] flex items-center gap-2.5">
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-[#0F2342] border-t-transparent animate-spin shrink-0" />
+          <span>{progressText}</span>
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 flex items-start gap-2">
@@ -237,8 +244,8 @@ export function AnalisisView({
                 onClick={handleRunAnalysis}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60"
               >
-                <BrainCircuit className="w-4 h-4" />
-                {running ? progressText || 'Menganalisis...' : 'Mulai Analisis AI'}
+                <BrainCircuit className="w-4 h-4 shrink-0" />
+                {running ? 'Menganalisis...' : 'Mulai Analisis AI'}
               </button>
             )}
           </div>

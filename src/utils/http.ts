@@ -25,18 +25,47 @@ export function formatNonJsonResponse(rawText: string, status: number): string {
   if (status === 413) {
     return 'Ukuran data yang dikirim terlalu besar untuk diproses server.';
   }
+  if (status === 404) {
+    return 'Endpoint API tidak ditemukan (404). Pastikan server backend aplikasi sedang aktif dan coba muat ulang halaman.';
+  }
   if (status >= 400) {
     return `Permintaan gagal (kode ${status}). ${NON_JSON_ERROR_MSG}`;
   }
   return NON_JSON_ERROR_MSG;
 }
 
-export async function safeReadJson<T>(resp: Response): Promise<T> {
+export function extractJsonErrorMessage(parsed: unknown): string | null {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim();
+  if (obj.error && typeof obj.error === 'object') {
+    const nested = obj.error as Record<string, unknown>;
+    if (typeof nested.message === 'string' && nested.message.trim()) return nested.message.trim();
+  }
+  if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+  if (typeof obj.detail === 'string' && obj.detail.trim()) return obj.detail.trim();
+  if (Array.isArray(obj.errors) && obj.errors.length > 0) {
+    const first = obj.errors[0];
+    if (first && typeof first === 'object' && typeof (first as { message?: unknown }).message === 'string') {
+      return (first as { message: string }).message.trim();
+    }
+  }
+  return null;
+}
+
+export async function safeReadJson<T>(resp: Response, url = ''): Promise<T> {
   const rawText = await resp.text();
   const trimmed = rawText.trim();
 
   if (!trimmed) {
     if (!resp.ok) {
+      if (resp.status === 404) {
+        return Promise.reject(
+          new Error(
+            `Endpoint ${url || 'API'} tidak ditemukan (kode 404). Pastikan server backend aktif lalu muat ulang halaman.`,
+          ),
+        );
+      }
       throw new Error(`Permintaan gagal dengan kode ${resp.status} (respons kosong).`);
     }
     throw new Error('Server mengembalikan respons kosong.');
@@ -50,11 +79,17 @@ export async function safeReadJson<T>(resp: Response): Promise<T> {
   }
 
   if (!resp.ok) {
-    const errMsg =
-      parsed && typeof parsed === 'object' && 'error' in parsed && typeof (parsed as { error?: unknown }).error === 'string'
-        ? (parsed as { error: string }).error
-        : `Permintaan gagal (kode ${resp.status}).`;
-    throw new Error(errMsg);
+    const extracted = extractJsonErrorMessage(parsed);
+    if (extracted) {
+      throw new Error(extracted);
+    }
+    const preview = trimmed.slice(0, 140);
+    if (resp.status === 404) {
+      throw new Error(
+        `Endpoint ${url || 'API'} tidak ditemukan (kode 404). Respons server: ${preview}`,
+      );
+    }
+    throw new Error(`Permintaan gagal (kode ${resp.status}). Respons server: ${preview}`);
   }
 
   return parsed as T;
@@ -88,12 +123,8 @@ export async function streamNdjsonFetch<TResult>(
     const contentType = (resp.headers.get('content-type') || '').toLowerCase();
 
     // Non-streaming JSON or unexpected HTML/plain-text response
-    if (!contentType.includes('application/x-ndjson') || !resp.body) {
-      return await safeReadJson<TResult>(resp);
-    }
-
-    if (!resp.ok) {
-      return await safeReadJson<TResult>(resp);
+    if (!contentType.includes('application/x-ndjson') || !resp.body || !resp.ok) {
+      return await safeReadJson<TResult>(resp, url);
     }
 
     const reader = resp.body.getReader();
@@ -109,7 +140,6 @@ export async function streamNdjsonFetch<TResult>(
       try {
         event = JSON.parse(clean) as NdjsonEvent<TResult>;
       } catch {
-        // Ignore unexpected proxy noise only if we haven't failed, otherwise surface clearly
         throw new Error(formatNonJsonResponse(clean, resp.status));
       }
       if (event.type === 'status' && event.message) {

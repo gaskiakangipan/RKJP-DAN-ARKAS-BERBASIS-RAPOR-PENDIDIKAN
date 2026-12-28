@@ -3,6 +3,7 @@ import { BrainCircuit, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-reac
 import { useAuth } from '../../context/AuthContext';
 import { getAuthBearerHeader } from '../../services/firebase';
 import { saveAnalysisReport } from '../../services/db';
+import { streamNdjsonFetch } from '../../utils/http';
 import type {
   AnalysisReport,
   NavSectionId,
@@ -55,6 +56,7 @@ export function AnalisisView({
   const { firebaseUser, profile } = useAuth();
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string>('');
   const [running, setRunning] = useState(false);
+  const [progressText, setProgressText] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -68,14 +70,23 @@ export function AnalisisView({
       return;
     }
     setRunning(true);
+    setProgressText(`Menghubungkan ke server (${indicators.length} indikator)...`);
     setError(null);
     setNotice(null);
 
     try {
       const headers = await getAuthBearerHeader();
-      const resp = await fetch('/api/ai/analyze', {
+      const payload = await streamNdjsonFetch<{
+        error?: string;
+        modelUsed?: string;
+        analysis?: Omit<
+          AnalysisReport,
+          'id' | 'schoolId' | 'uploadId' | 'title' | 'modelUsed' | 'createdBy' | 'createdAt' | 'updatedAt'
+        >;
+      }>('/api/ai/analyze', {
         method: 'POST',
         headers,
+        onStatus: (msg) => setProgressText(msg),
         body: JSON.stringify({
           school: {
             namaSekolah: school.namaSekolah,
@@ -86,7 +97,7 @@ export function AnalisisView({
             provinsi: school.provinsi,
             tahunPelajaran: school.tahunPelajaran,
           },
-          indicators: indicators.slice(0, 120).map((i) => ({
+          indicators: indicators.slice(0, 500).map((i) => ({
             id: i.id,
             kodeIndikator: i.kodeIndikator,
             namaIndikator: i.namaIndikator,
@@ -101,16 +112,12 @@ export function AnalisisView({
         }),
       });
 
-      const payload = (await resp.json()) as {
-        error?: string;
-        modelUsed?: string;
-        analysis?: Omit<AnalysisReport, 'id' | 'schoolId' | 'uploadId' | 'title' | 'modelUsed' | 'createdBy' | 'createdAt' | 'updatedAt'>;
-      };
-
-      if (!resp.ok || !payload.analysis) {
+      if (!payload.analysis) {
         throw new Error(payload.error || 'Gagal menjalankan analisis AI.');
       }
 
+      setProgressText('Menyimpan hasil analisis ke basis data...');
+      const a = payload.analysis;
       const saved = await saveAnalysisReport(
         school.id,
         firebaseUser.uid,
@@ -118,13 +125,13 @@ export function AnalisisView({
         {
           uploadId: uploads[0]?.id || '',
           title: `Analisis Rapor ${school.tahunAnggaran} — ${new Date().toLocaleDateString('id-ID')}`,
-          ringkasanEksekutif: payload.analysis.ringkasanEksekutif,
-          faktaUtama: payload.analysis.faktaUtama,
-          interpretasiUmum: payload.analysis.interpretasiUmum,
-          indikatorPrioritas: payload.analysis.indikatorPrioritas,
-          akarMasalah: payload.analysis.akarMasalah,
-          rekomendasiProgram: payload.analysis.rekomendasiProgram,
-          catatanKeterbatasan: payload.analysis.catatanKeterbatasan,
+          ringkasanEksekutif: a.ringkasanEksekutif || '',
+          faktaUtama: Array.isArray(a.faktaUtama) ? a.faktaUtama : [],
+          interpretasiUmum: Array.isArray(a.interpretasiUmum) ? a.interpretasiUmum : [],
+          indikatorPrioritas: Array.isArray(a.indikatorPrioritas) ? a.indikatorPrioritas : [],
+          akarMasalah: Array.isArray(a.akarMasalah) ? a.akarMasalah : [],
+          rekomendasiProgram: Array.isArray(a.rekomendasiProgram) ? a.rekomendasiProgram : [],
+          catatanKeterbatasan: a.catatanKeterbatasan || '',
           modelUsed: payload.modelUsed || 'gemini-helium',
         },
       );
@@ -135,6 +142,7 @@ export function AnalisisView({
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat menganalisis data.');
     } finally {
       setRunning(false);
+      setProgressText('');
     }
   };
 
@@ -187,7 +195,7 @@ export function AnalisisView({
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60 whitespace-nowrap transition-colors"
           >
             <BrainCircuit className="w-4 h-4" />
-            {running ? 'Menganalisis Data...' : 'Jalankan Analisis AI Baru'}
+            {running ? progressText || 'Menganalisis Data...' : 'Jalankan Analisis AI Baru'}
           </button>
         </div>
       </div>
@@ -230,7 +238,7 @@ export function AnalisisView({
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60"
               >
                 <BrainCircuit className="w-4 h-4" />
-                {running ? 'Menganalisis...' : 'Mulai Analisis AI'}
+                {running ? progressText || 'Menganalisis...' : 'Mulai Analisis AI'}
               </button>
             )}
           </div>

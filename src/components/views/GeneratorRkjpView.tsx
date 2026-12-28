@@ -11,6 +11,7 @@ import type {
   SchoolProfile,
 } from '../../types/askia';
 import { exportRkjpExcel, exportRkjpPdf, exportRkjpWord } from '../../utils/exportDocs';
+import { streamNdjsonFetch } from '../../utils/http';
 
 interface GeneratorRkjpViewProps {
   school: SchoolProfile | null;
@@ -107,29 +108,31 @@ export function GeneratorRkjpView({
     setNotice(null);
     try {
       const headers = await getAuthBearerHeader();
-      const resp = await fetch('/api/ai/rkjp-draft', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          school: {
-            namaSekolah: school.namaSekolah,
-            npsn: school.npsn,
-            jenjang: school.jenjang,
-            statusSekolah: school.statusSekolah,
-            kabupatenKota: school.kabupatenKota,
-            provinsi: school.provinsi,
-            tahunPelajaran: school.tahunPelajaran,
-          },
-          periodeMulai: form.periodeMulai,
-          periodeSelesai: form.periodeSelesai,
-          ringkasanAnalisis: latest.ringkasanEksekutif,
-          prioritas: latest.indikatorPrioritas.map((p) => `${p.kodeIndikator}: ${p.namaIndikator} — ${p.kesenjangan}`),
-          akarMasalah: latest.akarMasalah.map((a) => `${a.kodeIndikator}: ${a.masalahUtama} (${a.dugaanAkarMasalah})`),
-          rekomendasi: latest.rekomendasiProgram.map((r) => `${r.namaProgram}: ${r.kegiatanUtama}`),
-        }),
-      });
-      const payload = (await resp.json()) as { error?: string; draft?: Partial<typeof EMPTY_RKJP> };
-      if (!resp.ok || !payload.draft) {
+      const payload = await streamNdjsonFetch<{ error?: string; draft?: Partial<typeof EMPTY_RKJP> }>(
+        '/api/ai/rkjp-draft',
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            school: {
+              namaSekolah: school.namaSekolah,
+              npsn: school.npsn,
+              jenjang: school.jenjang,
+              statusSekolah: school.statusSekolah,
+              kabupatenKota: school.kabupatenKota,
+              provinsi: school.provinsi,
+              tahunPelajaran: school.tahunPelajaran,
+            },
+            periodeMulai: form.periodeMulai,
+            periodeSelesai: form.periodeSelesai,
+            ringkasanAnalisis: latest.ringkasanEksekutif,
+            prioritas: latest.indikatorPrioritas.map((p) => `${p.kodeIndikator}: ${p.namaIndikator} — ${p.kesenjangan}`),
+            akarMasalah: latest.akarMasalah.map((a) => `${a.kodeIndikator}: ${a.masalahUtama} (${a.dugaanAkarMasalah})`),
+            rekomendasi: latest.rekomendasiProgram.map((r) => `${r.namaProgram}: ${r.kegiatanUtama}`),
+          }),
+        },
+      );
+      if (!payload.draft) {
         throw new Error(payload.error || 'Gagal menyusun draf RKJP.');
       }
       setForm((prev) => ({ ...prev, ...payload.draft }));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { calculateLineTotal, formatRupiah, summarizeArkas, validateArkasItemLinkage } from './arkasCalc';
 import { parseNumericValue, parseWorkbookMatrix, inferLabelColor } from './raporParser';
 import { validateSchoolForm } from './validation';
+import { safeReadJson } from './http';
 
 test('calculateLineTotal multiplies volume and hargaSatuan accurately', () => {
   assert.equal(calculateLineTotal(5, 125000), 625000);
@@ -106,4 +107,38 @@ test('validateSchoolForm rejects invalid NPSN and missing required fields', () =
     tahunAnggaran: '2026',
   });
   assert.equal(Object.keys(valid).length, 0);
+});
+
+test('safeReadJson parses valid JSON and converts proxy HTML/text errors cleanly', async () => {
+  const okResp = new Response(JSON.stringify({ ok: true, value: 42 }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+  const okData = await safeReadJson<{ ok: boolean; value: number }>(okResp);
+  assert.equal(okData.value, 42);
+
+  const errJsonResp = new Response(JSON.stringify({ error: 'Token tidak valid.' }), {
+    status: 401,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeReadJson(errJsonResp), /Token tidak valid\./);
+
+  const proxyHtmlResp = new Response('The page could not be loaded. Gateway timeout.', {
+    status: 504,
+    headers: { 'content-type': 'text/plain' },
+  });
+  await assert.rejects(() => safeReadJson(proxyHtmlResp), (err: Error) => {
+    assert.ok(!err.message.includes('Unexpected token'));
+    assert.ok(/waktu|server|koneksi/i.test(err.message));
+    return true;
+  });
+
+  const proxy200TextResp = new Response('The page cannot be displayed', {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(() => safeReadJson(proxy200TextResp), (err: Error) => {
+    assert.ok(!err.message.includes('Unexpected token'));
+    return true;
+  });
 });

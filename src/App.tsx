@@ -205,7 +205,7 @@ function WorkspaceApp() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1380px] w-full mx-auto">
+        <main className="flex-1 min-w-0 overflow-x-hidden p-4 sm:p-6 lg:p-8 max-w-[1380px] w-full mx-auto">
           {dataError && (
             <div role="alert" className="mb-5 p-3.5 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700">
               {dataError}

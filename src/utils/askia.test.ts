@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { calculateLineTotal, formatRupiah, summarizeArkas, validateArkasItemLinkage } from './arkasCalc';
 import { parseNumericValue, parseWorkbookMatrix, inferLabelColor } from './raporParser';
 import { validateSchoolForm } from './validation';
-import { safeReadJson } from './http';
+import { isEndpointNotFoundError, safeReadJson } from './http';
+import { buildLocalDescriptiveAnalysis, LOCAL_ANALYSIS_MODEL_ID } from './localAnalysis';
 
 test('calculateLineTotal multiplies volume and hargaSatuan accurately', () => {
   assert.equal(calculateLineTotal(5, 125000), 625000);
@@ -159,4 +160,74 @@ test('safeReadJson parses valid JSON and converts proxy HTML/text errors cleanly
     headers: { 'content-type': 'application/json' },
   });
   await assert.rejects(() => safeReadJson(emptyObj404, '/api/ai/analyze'), /\/api\/ai\/analyze/);
+});
+
+test('isEndpointNotFoundError matches common 404 and proxy not-found messages', () => {
+  assert.equal(isEndpointNotFoundError(new Error('The page could not be found')), true);
+  assert.equal(isEndpointNotFoundError(new Error('Endpoint /api/ai/analyze tidak ditemukan (kode 404).')), true);
+  assert.equal(isEndpointNotFoundError(new Error('Sesi login tidak valid.')), false);
+});
+
+test('buildLocalDescriptiveAnalysis preserves raw data without fabricating targets or root causes', () => {
+  const report = buildLocalDescriptiveAnalysis(
+    {
+      id: 'sch-1',
+      ownerId: 'u1',
+      namaSekolah: 'SMP Contoh',
+      npsn: '12345678',
+      jenjang: 'SMP',
+      statusSekolah: 'Swasta',
+      alamat: 'Jl. Sekolah',
+      desaKelurahan: 'Desa',
+      kecamatan: 'Kec',
+      kabupatenKota: 'Kab',
+      provinsi: 'Prov',
+      namaKepalaSekolah: 'Kepsek',
+      tahunPelajaran: '2026/2027',
+      tahunAnggaran: '2026',
+    },
+    'upl-1',
+    [
+      {
+        id: 'i1',
+        schoolId: 'sch-1',
+        uploadId: 'upl-1',
+        sheetName: 'Sheet1',
+        kodeIndikator: 'A.1',
+        namaIndikator: 'Literasi',
+        namaSubindikator: 'Teks informasi',
+        nilaiCapaian: 52,
+        nilaiCapaianRaw: '52%',
+        targetCapaian: 80,
+        predikat: 'Kurang',
+        labelWarna: 'Merah',
+        tahunData: '2026',
+        orderIndex: 0,
+        createdBy: 'u1',
+      },
+      {
+        id: 'i2',
+        schoolId: 'sch-1',
+        uploadId: 'upl-1',
+        sheetName: 'Sheet1',
+        kodeIndikator: 'A.2',
+        namaIndikator: 'Numerasi',
+        namaSubindikator: 'Aljabar',
+        nilaiCapaian: 70,
+        nilaiCapaianRaw: '70%',
+        targetCapaian: null,
+        predikat: 'Sedang',
+        labelWarna: 'Kuning',
+        tahunData: '2026',
+        orderIndex: 1,
+        createdBy: 'u1',
+      },
+    ],
+  );
+  assert.equal(report.modelUsed, LOCAL_ANALYSIS_MODEL_ID);
+  assert.equal(report.indikatorPrioritas[0].indikatorRefId, 'i1');
+  assert.ok(report.indikatorPrioritas[0].kesenjangan.includes('28'));
+  assert.ok(report.indikatorPrioritas[1].kesenjangan.includes('Target tidak tercantum'));
+  assert.ok(report.akarMasalah.every((a) => a.tingkatKeyakinan === 'Perlu Verifikasi Sekolah'));
+  assert.ok(report.ringkasanEksekutif.includes('61'));
 });

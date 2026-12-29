@@ -3,7 +3,8 @@ import { BrainCircuit, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-reac
 import { useAuth } from '../../context/AuthContext';
 import { getAuthBearerHeader } from '../../services/firebase';
 import { saveAnalysisReport } from '../../services/db';
-import { streamNdjsonFetch } from '../../utils/http';
+import { isEndpointNotFoundError, safeReadJson, streamNdjsonFetch } from '../../utils/http';
+import { buildLocalDescriptiveAnalysis, LOCAL_ANALYSIS_MODEL_ID } from '../../utils/localAnalysis';
 import type {
   AnalysisReport,
   NavSectionId,
@@ -56,6 +57,10 @@ export function AnalisisView({
   const { firebaseUser, profile } = useAuth();
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string>('');
   const [running, setRunning] = useState(false);
+  const [generatingLocal, setGeneratingLocal] = useState(false);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [endpointMissing, setEndpointMissing] = useState(false);
+  const [healthNote, setHealthNote] = useState<string | null>(null);
   const [progressText, setProgressText] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -72,6 +77,8 @@ export function AnalisisView({
     setRunning(true);
     setProgressText(`Menghubungkan ke server (${indicators.length} indikator)...`);
     setError(null);
+    setHealthNote(null);
+    setEndpointMissing(false);
     setNotice(null);
 
     try {
@@ -139,10 +146,71 @@ export function AnalisisView({
       setNotice('Analisis AI berhasil dibuat dan disimpan ke basis data sekolah.');
       await onAnalysisSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat menganalisis data.');
+      if (isEndpointNotFoundError(err)) {
+        setEndpointMissing(true);
+        setError(
+          'Endpoint server Analisis AI (/api/ai/analyze) tidak ditemukan pada alamat aplikasi ini (404). Biasanya terjadi jika aplikasi dibuka melalui tautan statis/publik atau Shared Preview yang belum menjalankan server Node.js/Express.',
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat menganalisis data.');
+      }
     } finally {
       setRunning(false);
       setProgressText('');
+    }
+  };
+
+  const handleCheckServerHealth = async () => {
+    setCheckingHealth(true);
+    setHealthNote(null);
+    try {
+      const resp = await fetch('/api/health', { method: 'GET', headers: { Accept: 'application/json' } });
+      const data = await safeReadJson<{ ok?: boolean; geminiConfigured?: boolean }>(resp, '/api/health');
+      if (data.ok) {
+        setEndpointMissing(false);
+        setHealthNote(
+          data.geminiConfigured
+            ? 'Server backend aktif dan API AI siap digunakan. Silakan klik "Jalankan Analisis AI Baru" kembali.'
+            : 'Server backend aktif, tetapi kunci API Gemini belum terpasang pada panel Settings > Secrets.',
+        );
+      } else {
+        setHealthNote('Server merespons tetapi belum siap. Silakan muat ulang halaman.');
+      }
+    } catch (err) {
+      setEndpointMissing(true);
+      setHealthNote(
+        `Pemeriksaan /api/health gagal: ${err instanceof Error ? err.message : 'Tidak dapat menghubungi server backend.'}`,
+      );
+    } finally {
+      setCheckingHealth(false);
+    }
+  };
+
+  const handleGenerateLocalSummary = async () => {
+    if (!school || !firebaseUser || !profile) return;
+    if (indicators.length === 0) {
+      setError('Belum ada data indikator Rapor Pendidikan. Unggah file Excel terlebih dahulu.');
+      return;
+    }
+    setGeneratingLocal(true);
+    setNotice(null);
+    try {
+      const draft = buildLocalDescriptiveAnalysis(school, uploads[0]?.id || '', indicators);
+      const saved = await saveAnalysisReport(
+        school.id,
+        firebaseUser.uid,
+        profile.displayName || firebaseUser.email || 'Pengguna',
+        draft,
+      );
+      setSelectedAnalysisId(saved.id);
+      setNotice(
+        'Ringkasan Deskriptif Data Asli (Non-AI) berhasil disusun dari file Rapor Pendidikan dan disimpan ke basis data.',
+      );
+      await onAnalysisSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan ringkasan data asli.');
+    } finally {
+      setGeneratingLocal(false);
     }
   };
 
@@ -208,9 +276,43 @@ export function AnalisisView({
       )}
 
       {error && (
-        <div role="alert" className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
+        <div role="alert" className="p-4 rounded-lg border border-red-200 bg-red-50 text-xs text-red-800 space-y-2.5">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <span className="leading-relaxed">{error}</span>
+          </div>
+          {endpointMissing && (
+            <div className="pl-6 space-y-2">
+              <p className="text-red-700/90 leading-relaxed">
+                Anda tetap dapat menyusun <strong>Ringkasan Data Asli (Non-AI)</strong> secara langsung dari {indicators.length} indikator yang sudah tersimpan agar keempat menu analisis (Ringkasan, Prioritas, Akar Masalah, dan Rekomendasi) dapat langsung ditinjau tim sekolah.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={checkingHealth}
+                  onClick={handleCheckServerHealth}
+                  className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-800 rounded-md hover:bg-red-100/60 disabled:opacity-60"
+                >
+                  {checkingHealth ? 'Memeriksa...' : 'Cek Koneksi Server'}
+                </button>
+                {indicators.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={generatingLocal}
+                    onClick={handleGenerateLocalSummary}
+                    className="px-3 py-1.5 text-xs font-medium bg-[#0F2342] text-white rounded-md hover:bg-[#16325C] disabled:opacity-60"
+                  >
+                    {generatingLocal ? 'Menyusun...' : 'Buat Ringkasan Data Asli (Non-AI)'}
+                  </button>
+                )}
+              </div>
+              {healthNote && (
+                <p className="text-[11px] text-slate-700 bg-white/80 border border-red-100 rounded px-2.5 py-1.5">
+                  {healthNote}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
       {notice && (
@@ -228,7 +330,7 @@ export function AnalisisView({
               ? 'Unggah file Excel Rapor Pendidikan terlebih dahulu agar sistem memiliki data sumber asli untuk dianalisis.'
               : `Ditemukan ${indicators.length} indikator asli siap dianalisis. Klik "Jalankan Analisis AI Baru" untuk memetakan fakta, prioritas, akar masalah, dan rekomendasi program.`}
           </p>
-          <div className="mt-5 flex justify-center gap-3">
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             {indicators.length === 0 ? (
               <button
                 type="button"
@@ -238,15 +340,25 @@ export function AnalisisView({
                 Upload Rapor Pendidikan
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={running}
-                onClick={handleRunAnalysis}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60"
-              >
-                <BrainCircuit className="w-4 h-4 shrink-0" />
-                {running ? 'Menganalisis...' : 'Mulai Analisis AI'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={running || generatingLocal}
+                  onClick={handleRunAnalysis}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F2342] text-white text-xs font-medium rounded-lg hover:bg-[#16325C] disabled:opacity-60"
+                >
+                  <BrainCircuit className="w-4 h-4 shrink-0" />
+                  {running ? 'Menganalisis...' : 'Mulai Analisis AI'}
+                </button>
+                <button
+                  type="button"
+                  disabled={running || generatingLocal}
+                  onClick={handleGenerateLocalSummary}
+                  className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {generatingLocal ? 'Menyusun...' : 'Ringkasan Data Asli (Non-AI)'}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -263,7 +375,12 @@ export function AnalisisView({
           {mode === 'analisis-rapor' && (
             <>
               <div className="bg-white border border-slate-200 rounded-xl p-6">
-                <p className="text-xs font-medium text-blue-700">Ringkasan Eksekutif</p>
+                <p className="text-xs font-medium text-blue-700">
+                  Ringkasan Eksekutif ·{' '}
+                  {activeAnalysis.modelUsed === LOCAL_ANALYSIS_MODEL_ID
+                    ? 'Perhitungan Data Asli (Non-AI)'
+                    : `Analisis AI (${activeAnalysis.modelUsed || 'gemini-helium'})`}
+                </p>
                 <h2 className="text-base font-semibold text-[#0F172A] mt-1">{activeAnalysis.title}</h2>
                 <p className="text-sm text-slate-700 leading-relaxed mt-3 whitespace-pre-line">
                   {activeAnalysis.ringkasanEksekutif}

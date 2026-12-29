@@ -14,6 +14,11 @@ export interface NdjsonEvent<T = unknown> {
 const NON_JSON_ERROR_MSG =
   'Server atau proxy mengembalikan respons bukan JSON (kemungkinan koneksi terputus atau waktu proses terlalu lama). Silakan coba kembali.';
 
+export function isEndpointNotFoundError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /the page could not be found|endpoint .*tidak ditemukan|kode 404|\(404\)/i.test(msg);
+}
+
 export function formatNonJsonResponse(rawText: string, status: number): string {
   const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   if (status === 504 || status === 408 || /timeout|timed out/i.test(snippet)) {

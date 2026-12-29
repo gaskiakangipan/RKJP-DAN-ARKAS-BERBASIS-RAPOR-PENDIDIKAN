@@ -121,6 +121,7 @@ export async function streamNdjsonFetch<TResult>(
   try {
     const resp = await fetch(url, {
       ...rest,
+      credentials: rest.credentials ?? 'same-origin',
       headers: mergedHeaders,
       signal: controller.signal,
     });
@@ -184,5 +185,64 @@ export async function streamNdjsonFetch<TResult>(
     throw err;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export interface ApiHealthCheckResult {
+  ok: boolean;
+  status: number;
+  geminiConfigured: boolean;
+  origin: string;
+  detail: string;
+}
+
+export async function probeApiHealth(): Promise<ApiHealthCheckResult> {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  try {
+    const resp = await fetch('/api/health', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    const raw = (await resp.text()).trim();
+    if (!resp.ok) {
+      return {
+        ok: false,
+        status: resp.status,
+        geminiConfigured: false,
+        origin,
+        detail: raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140) || `HTTP ${resp.status}`,
+      };
+    }
+    try {
+      const data = JSON.parse(raw) as { ok?: boolean; geminiConfigured?: boolean };
+      return {
+        ok: Boolean(data.ok),
+        status: resp.status,
+        geminiConfigured: Boolean(data.geminiConfigured),
+        origin,
+        detail: data.ok
+          ? data.geminiConfigured
+            ? 'Backend aktif & kunci AI terkonfigurasi.'
+            : 'Backend aktif, tetapi GEMINI_API_KEY belum terpasang.'
+          : 'Backend merespons tetapi status belum siap.',
+      };
+    } catch {
+      return {
+        ok: false,
+        status: resp.status,
+        geminiConfigured: false,
+        origin,
+        detail: 'Respons /api/health bukan JSON (server backend kemungkinan tidak aktif pada alamat ini).',
+      };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      geminiConfigured: false,
+      origin,
+      detail: err instanceof Error ? err.message : 'Gagal menghubungi /api/health.',
+    };
   }
 }

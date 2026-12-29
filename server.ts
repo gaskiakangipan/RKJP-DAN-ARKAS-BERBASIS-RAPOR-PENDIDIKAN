@@ -695,6 +695,11 @@ Rekomendasi Program: ${rekomendasi.join('; ')}`;
   }
 });
 
+// Explicitly report wrong HTTP method on AI routes with 405 JSON
+app.all(['/api/ai/analyze', '/api/ai/rkjp-draft'], (_req, res) => {
+  res.status(405).json({ error: 'Metode HTTP tidak diizinkan untuk endpoint ini. Gunakan POST.' });
+});
+
 // Return JSON 404 for unknown /api routes so they never fall through to SPA index.html
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });

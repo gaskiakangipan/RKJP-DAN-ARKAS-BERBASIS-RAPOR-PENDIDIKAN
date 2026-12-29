@@ -3,7 +3,7 @@ import { BrainCircuit, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-reac
 import { useAuth } from '../../context/AuthContext';
 import { getAuthBearerHeader } from '../../services/firebase';
 import { saveAnalysisReport } from '../../services/db';
-import { isEndpointNotFoundError, safeReadJson, streamNdjsonFetch } from '../../utils/http';
+import { isEndpointNotFoundError, probeApiHealth, streamNdjsonFetch } from '../../utils/http';
 import { buildLocalDescriptiveAnalysis, LOCAL_ANALYSIS_MODEL_ID } from '../../utils/localAnalysis';
 import type {
   AnalysisReport,
@@ -151,6 +151,10 @@ export function AnalisisView({
         setError(
           'Endpoint server Analisis AI (/api/ai/analyze) tidak ditemukan pada alamat aplikasi ini (404). Biasanya terjadi jika aplikasi dibuka melalui tautan statis/publik atau Shared Preview yang belum menjalankan server Node.js/Express.',
         );
+        const health = await probeApiHealth();
+        setHealthNote(
+          `Alamat aktif: ${health.origin || '-'} · Status /api/health: ${health.status || 'gagal'} (${health.detail})`,
+        );
       } else {
         setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat menganalisis data.');
       }
@@ -164,22 +168,14 @@ export function AnalisisView({
     setCheckingHealth(true);
     setHealthNote(null);
     try {
-      const resp = await fetch('/api/health', { method: 'GET', headers: { Accept: 'application/json' } });
-      const data = await safeReadJson<{ ok?: boolean; geminiConfigured?: boolean }>(resp, '/api/health');
-      if (data.ok) {
+      const health = await probeApiHealth();
+      if (health.ok) {
         setEndpointMissing(false);
-        setHealthNote(
-          data.geminiConfigured
-            ? 'Server backend aktif dan API AI siap digunakan. Silakan klik "Jalankan Analisis AI Baru" kembali.'
-            : 'Server backend aktif, tetapi kunci API Gemini belum terpasang pada panel Settings > Secrets.',
-        );
       } else {
-        setHealthNote('Server merespons tetapi belum siap. Silakan muat ulang halaman.');
+        setEndpointMissing(true);
       }
-    } catch (err) {
-      setEndpointMissing(true);
       setHealthNote(
-        `Pemeriksaan /api/health gagal: ${err instanceof Error ? err.message : 'Tidak dapat menghubungi server backend.'}`,
+        `Alamat aktif: ${health.origin || '-'} · Status /api/health: ${health.status || 'gagal'} (${health.detail})`,
       );
     } finally {
       setCheckingHealth(false);
